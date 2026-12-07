@@ -14,9 +14,9 @@ export default function ArchivePage() {
   const hours = Math.round(sessions.reduce((a, s) => a + toMin(s.duration), 0) / 60);
   const stats = [
     { n: sessions.length, label: "Sessions" },
-    { n: `${hours}+`, label: "Hours of content" },
-    { n: new Set(sessions.flatMap((s) => s.speakers)).size, label: "Speakers" },
-    { n: new Set(sessions.map((s) => s.day)).size, label: "Days" },
+    { n: hours, label: "Hours of content" },
+    { n: new Set(sessions.flatMap((s) => [...s.speakers, s.moderator])).size, label: "Speakers" },
+    { n: new Set(sessions.flatMap((s) => s.topics)).size, label: "Topics" },
   ];
 
   return (

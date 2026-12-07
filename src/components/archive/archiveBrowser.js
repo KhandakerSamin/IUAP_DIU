@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Clock, Copy, ListVideo, Play, Quote, Search, Sparkles, Users } from "lucide-react";
 
 const TABS = ["Summary", "Key Points", "Chapters", "Transcript"];
@@ -92,9 +92,20 @@ export default function ArchiveBrowser({ sessions }) {
   const [q, setQ] = useState("");
   const [tq, setTq] = useState("");
   const [copied, setCopied] = useState(false);
+  const [transcripts, setTranscripts] = useState({}); // youtubeId -> rows | "error"
   const theaterRef = useRef(null);
 
   const s = sessions[active];
+  const transcript = transcripts[s.youtubeId];
+
+  // Transcripts are ~35 KB each, so load one only when its tab is opened.
+  useEffect(() => {
+    if (tab !== "Transcript" || !s.youtubeId || transcripts[s.youtubeId]) return;
+    fetch(`/archive/transcripts/${s.youtubeId}.json`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .catch(() => "error")
+      .then((rows) => setTranscripts((m) => ({ ...m, [s.youtubeId]: rows })));
+  }, [tab, s.youtubeId, transcripts]);
   const days = [...new Set(sessions.map((x) => x.day))];
   const needle = q.trim().toLowerCase();
   const list = sessions
@@ -103,7 +114,7 @@ export default function ArchiveBrowser({ sessions }) {
     .filter(
       (x) =>
         !needle ||
-        [x.title, x.overview, ...x.speakers, ...x.topics].join(" ").toLowerCase().includes(needle),
+        [x.title, x.kind, x.moderator, x.overview, ...x.speakers, ...x.topics].join(" ").toLowerCase().includes(needle),
     );
 
   const play = (i) => {
@@ -139,13 +150,23 @@ export default function ArchiveBrowser({ sessions }) {
                 <span className="rounded-full bg-secondary/10 text-secondaryDark px-2.5 py-1">
                   Day {s.day} · {s.date}
                 </span>
+                {s.kind && <span className="rounded-full bg-primary/10 text-primary px-2.5 py-1">{s.kind}</span>}
                 <span className="inline-flex items-center gap-1 text-muted">
                   <Clock className="w-3.5 h-3.5" /> {s.duration}
                 </span>
               </div>
               <h2 className="font-display text-xl sm:text-2xl font-bold text-dark mt-2">{s.title}</h2>
-              <p className="flex items-center gap-1.5 text-sm text-muted mt-1">
-                <Users className="w-4 h-4 shrink-0" /> {s.speakers.join(" · ")}
+              <p className="flex items-start gap-1.5 text-sm text-muted mt-2">
+                <Users className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  {s.moderator && (
+                    <>
+                      <span className="font-semibold text-dark">Moderator:</span> {s.moderator}
+                      <br />
+                    </>
+                  )}
+                  <span className="font-semibold text-dark">Panelists:</span> {s.speakers.join(" · ")}
+                </span>
               </p>
             </div>
           </div>
@@ -257,7 +278,9 @@ export default function ArchiveBrowser({ sessions }) {
                 ))}
 
               {tab === "Transcript" &&
-                (s.transcript?.length ? (
+                (transcript === undefined ? (
+                  <p className="text-sm text-muted">Loading transcript…</p>
+                ) : Array.isArray(transcript) ? (
                   <div>
                     <label className="relative block mb-3">
                       <Search className="w-3.5 h-3.5 text-muted absolute left-3 top-1/2 -translate-y-1/2" />
@@ -271,15 +294,12 @@ export default function ArchiveBrowser({ sessions }) {
                       />
                     </label>
                     <ul className="space-y-3">
-                      {s.transcript
+                      {transcript
                         .filter((l) => !tq || l.text.toLowerCase().includes(tq.toLowerCase()))
                         .map((l) => (
                           <li key={l.t}>
                             <button onClick={() => jump(l.t)} className="group w-full text-left">
-                              <span className="flex items-center gap-2 text-xs">
-                                <span className="font-semibold text-dark">{l.speaker}</span>
-                                <span className="font-mono text-primary group-hover:underline">{fmt(l.t)}</span>
-                              </span>
+                              <span className="font-mono text-xs text-primary group-hover:underline">{fmt(l.t)}</span>
                               <span className="block mt-0.5 text-[13px] text-dark/75 leading-relaxed">
                                 <Highlight text={l.text} q={tq} />
                               </span>
@@ -287,6 +307,7 @@ export default function ArchiveBrowser({ sessions }) {
                           </li>
                         ))}
                     </ul>
+                    <p className="mt-4 text-[10px] text-muted">Auto-generated captions from YouTube; names may be misspelled.</p>
                   </div>
                 ) : (
                   <p className="text-sm text-muted">Transcript not available.</p>
